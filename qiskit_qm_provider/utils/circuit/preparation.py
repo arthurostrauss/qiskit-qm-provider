@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Validate circuits and optionally prepend a boundary reset.
+"""Validate circuits and optionally append a boundary reset.
 
 Author: Arthur Strauss
 Date: 2026-10-29
@@ -80,13 +80,14 @@ def validate_circuits(
 
     Args:
         circuits: Single circuit or list of circuits to validate.
-        should_reset: When ``True``, prepend a reset to circuits that lack one
-            at the boundary.
+        should_reset: When ``True``, append a reset to circuits that lack one
+            at the boundary. The per-qubit resets run at the end of each shot;
+            QUA's default implicit alignment synchronizes resources.
         check_for_params: When ``True``, reject circuits with compile-time
             parameters.
 
     Returns:
-        Validated circuits, with an automatic reset prepended when requested.
+        Validated circuits, with an automatic reset appended when requested.
 
     Raises:
         ValueError: If inputs are invalid or classical-bit layout is unsupported.
