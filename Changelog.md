@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Estimator standard errors** — combine variances from independently sampled measurement groups and account for covariance between Pauli terms measured from shared shots.
+
 ## [0.5.0] - 2026-11-10
 
 ### Added

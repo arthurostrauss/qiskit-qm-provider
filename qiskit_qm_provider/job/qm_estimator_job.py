@@ -81,7 +81,9 @@ def estimator_pub_result(plan: EstimatorPlan, raw) -> PubResult:
     counts_list = counts_from_estimator_stream(plan, raw) if plan.has_tasks else []
     expval_map = QMEstimatorJob._calc_expval_map(counts_list, plan.metadata)
     bc_param_ind, bc_obs = np.broadcast_arrays(plan.param_indices, plan.pub.observables)
-    return QMEstimatorJob._postprocess_pub(plan.pub, expval_map, bc_param_ind, bc_obs, plan.shots)
+    return QMEstimatorJob._postprocess_pub(
+        plan.pub, expval_map, counts_list, plan.metadata, bc_param_ind, bc_obs, plan.shots
+    )
 
 
 class QMEstimatorJob(QMPrimitiveJob):
@@ -251,6 +253,8 @@ class QMEstimatorJob(QMPrimitiveJob):
     def _postprocess_pub(
         pub: EstimatorPub,
         expval_map: Dict,
+        counts: List[Counts],
+        metadata: List[Dict],
         param_indices: np.ndarray,
         observables: np.ndarray,
         shots: int,
@@ -274,17 +278,47 @@ class QMEstimatorJob(QMPrimitiveJob):
         evs = np.zeros_like(bc_param_ind, dtype=float)
         variances = np.zeros_like(bc_param_ind, dtype=float)
 
+        # Build each task's original Pauli labels and measured labels. A task is one
+        # independently sampled measurement group; terms within it share outcomes.
+        task_data = []
+        for count, meta in zip(counts, metadata):
+            orig = meta["orig_paulis"]
+            orig_list = orig.paulis if isinstance(orig, SparsePauliOp) else PauliList(orig)
+            task_data.append((meta["param_index"], count, orig_list.to_labels(), meta["meas_paulis"].to_labels()))
+
         for index in np.ndindex(*bc_param_ind.shape):
             param_index = bc_param_ind[index]
             for pauli, coeff in bc_obs[index].items():
                 if not pauli.strip("I"):  # <I> = 1 exactly, with no variance: never measured
                     evs[index] += coeff
                     continue
-                expval, variance = expval_map[param_index, pauli]
+                expval, _ = expval_map[param_index, pauli]
                 evs[index] += expval * coeff
-                variances[index] += np.abs(coeff) * variance**0.5
+            # Compute variance of the weighted per-shot outcome for each measurement
+            # task. This includes covariance between terms sharing that task's shots.
+            for task_param, count, orig_labels, meas_labels in task_data:
+                if task_param != param_index:
+                    continue
+                weighted_outcomes = []
+                frequencies = []
+                if not any(label in bc_obs[index] for label in orig_labels):
+                    continue
+                for outcome, frequency in count.items():
+                    bits = outcome.split(" ", 1)[0]
+                    value = 0.0
+                    for original, measured in zip(orig_labels, meas_labels):
+                        if original not in bc_obs[index]:
+                            continue
+                        parity = sum(bit == "1" for bit, pauli in zip(bits, measured) if pauli != "I")
+                        value += bc_obs[index][original] * (-1.0 if parity % 2 else 1.0)
+                    weighted_outcomes.append(value)
+                    frequencies.append(frequency)
+                values = np.asarray(weighted_outcomes)
+                weights = np.asarray(frequencies, dtype=float)
+                mean = np.average(values, weights=weights)
+                variances[index] += np.average((values - mean) ** 2, weights=weights) / weights.sum()
 
-        stds = variances / np.sqrt(shots)
+        stds = np.sqrt(variances)
         data_bin = DataBin(evs=evs, stds=stds, shape=evs.shape)
         return PubResult(
             data_bin,
