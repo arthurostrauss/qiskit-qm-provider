@@ -43,7 +43,8 @@ def register_pulse_features(pulse: SymbolicPulse):
     stored_parameter_expressions = {}
     for param_name, param_value in pulse.parameters.items():
         if param_name in _real_time_parameters and isinstance(param_value, ParameterExpression):
-            stored_parameter_expressions[param_name] = lambda val: sympy_to_qua(param_value.sympify(), val)
+            # Bind each expression now, rather than closing over the loop variable.
+            stored_parameter_expressions[param_name] = lambda val, expr=param_value.sympify(): sympy_to_qua(expr, val)
     return stored_parameter_expressions
 
 
