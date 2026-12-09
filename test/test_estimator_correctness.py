@@ -207,6 +207,31 @@ def test_identity_terms_evaluated_exactly_without_measurement():
     assert result.data.stds[1] == 0.0
 
 
+def test_stds_include_covariance_for_terms_sharing_measurement_group():
+    # Bell state has perfectly correlated Z outcomes. The measured observable ZI + IZ
+    # therefore has single-shot variance 4, not the independent-term value 2.
+    state = QuantumCircuit(2, name="correlated_z")
+    state.h(0)
+    state.cx(0, 1)
+    plan = _plan(state, [0, 1], SparsePauliOp(["IZ", "ZI"], [1.0, 1.0]))
+    raw = np.tile(np.array([[0, 0], [1, 1]]), (plan.shots // 2, 1))[None, :, :]
+    result = estimator_pub_result(plan, raw)
+    assert result.metadata["shots"] == plan.shots
+    # Sampling is from |Phi+>, where each measured pair yields either +2 or -2.
+    assert result.data.stds == pytest.approx(2 / np.sqrt(plan.shots), abs=1e-12)
+
+
+def test_stds_combine_independent_measurement_groups():
+    # ZI and XI require separate bases. Both have unit single-shot variance on |00>.
+    state = QuantumCircuit(2, name="independent_groups")
+    state.h(0)
+    plan = _plan(state, [0, 1], SparsePauliOp(["IZ", "IX"], [1.0, 1.0]), abelian_grouping=False)
+    raw = np.tile(np.array([[0, 0], [1, 0]]), (plan.shots // 2, 1))
+    raw = np.stack([raw, raw], axis=0)
+    result = estimator_pub_result(plan, raw)
+    assert result.data.stds == pytest.approx(np.sqrt(2 / plan.shots), abs=1e-12)
+
+
 def test_identity_only_pub_is_never_run():
     from qiskit.circuit import Parameter
 
