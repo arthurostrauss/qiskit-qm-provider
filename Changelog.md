@@ -8,8 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-
 - **Estimator standard errors** — combine variances from independently sampled measurement groups and account for covariance between Pauli terms measured from shared shots.
+
+- **Qiskit Pulse real-time parameter registration** — each symbolic pulse feature now retains its own expression when translated to QUA, preventing incorrect amplitude/angle mappings and `AttributeError` when a later pulse parameter is numeric ([#23](https://github.com/arthurostrauss/qiskit-qm-provider/issues/23)).
 
 ## [0.5.0] - 2026-11-10
 
